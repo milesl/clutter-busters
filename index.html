@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Clutter Busters</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#6366F1" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Clutter Busters" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=DM+Sans:wght@400;500&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+<div id="app">
+
+  <!-- ═══════════════════════
+       HOME SCREEN
+  ════════════════════════ -->
+  <div v-if="screen === 'home'" class="screen">
+    <div class="topbar">
+      <div class="topbar-title">👻 Clutter Busters</div>
+    </div>
+
+    <div class="scroll-content">
+      <div class="hero-card">
+        <div class="hero-label">Overall progress</div>
+        <div class="hero-percent mono">{{ overallPercent }}%</div>
+        <div class="hero-bar">
+          <div class="hero-bar-fill" :style="{ width: overallPercent + '%' }"></div>
+        </div>
+        <div class="hero-meta">
+          <span>📂 {{ totalAreas }} areas</span>
+          <span>✅ {{ totalDone }} cleared</span>
+          <span v-if="state.streak.current > 0">🔥 {{ state.streak.current }} day streak</span>
+        </div>
+      </div>
+
+      <button class="stats-btn" @click="navigate('stats')">
+        <span style="font-weight:600;font-size:15px">📊 Stats & Progress</span>
+        <span style="color:var(--muted)">›</span>
+      </button>
+
+      <div v-if="state.rooms.length > 0" class="card">
+        <div
+          v-for="room in state.rooms"
+          :key="room.id"
+          class="list-item"
+          @click="openRoom(room)"
+        >
+          <div class="list-item-icon">{{ room.icon }}</div>
+          <div class="list-item-body">
+            <div class="list-item-name">{{ room.name }}</div>
+            <div class="list-item-meta">
+              <span>{{ room.areas.length }} area{{ room.areas.length !== 1 ? 's' : '' }}</span>
+              <span>·</span>
+              <span>{{ roomDone(room) }} cleared</span>
+              <span>·</span>
+              <span class="mono" style="font-size:11px">{{ roomPercent(room) }}%</span>
+            </div>
+            <div class="list-item-progress">
+              <div
+                class="list-item-progress-fill"
+                :class="progressClass(roomPercent(room))"
+                :style="{ width: roomPercent(room) + '%' }"
+              ></div>
+            </div>
+          </div>
+          <div class="list-item-chevron">›</div>
+        </div>
+      </div>
+
+      <div v-if="state.rooms.length === 0" class="empty-state">
+        <div class="empty-state-icon">🏠</div>
+        <div class="empty-state-title">No rooms yet</div>
+        <div class="empty-state-body">Add your first room to start busting clutter!</div>
+      </div>
+
+      <button class="add-btn" @click="showAddRoom = true">
+        <span style="font-size:20px">＋</span> Add Room
+      </button>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════
+       ROOM SCREEN
+  ════════════════════════ -->
+  <div v-else-if="screen === 'room'" class="screen">
+    <div class="topbar">
+      <button class="topbar-back" @click="navigate('home')">‹</button>
+      <div class="topbar-title">{{ currentRoom?.icon }} {{ currentRoom?.name }}</div>
+      <button class="topbar-action" @click="confirmDeleteRoom = true" style="background:var(--coral)">Delete</button>
+    </div>
+
+    <div class="scroll-content" v-if="currentRoom">
+      <div class="hero-card">
+        <div class="hero-label">Room progress</div>
+        <div class="hero-percent mono">{{ roomPercent(currentRoom) }}%</div>
+        <div class="hero-bar">
+          <div class="hero-bar-fill" :style="{ width: roomPercent(currentRoom) + '%' }"></div>
+        </div>
+        <div class="hero-meta">
+          <span>{{ currentRoom.areas.length }} area{{ currentRoom.areas.length !== 1 ? 's' : '' }}</span>
+          <span>·</span>
+          <span>{{ roomDone(currentRoom) }} cleared</span>
+        </div>
+      </div>
+
+      <!-- Area list — the main interaction surface -->
+      <div v-if="currentRoom.areas.length > 0" class="card">
+        <div
+          v-for="area in currentRoom.areas"
+          :key="area.id"
+          class="area-row"
+          :class="{ 'is-done': area.done }"
+        >
+          <!-- Big done toggle -->
+          <button
+            class="done-circle"
+            :class="{ done: area.done }"
+            @click="toggleAreaDone(area)"
+            :aria-label="area.done ? 'Mark as not done' : 'Mark as done'"
+          >
+            <span v-if="area.done">✓</span>
+          </button>
+
+          <!-- Name + status — tapping also toggles -->
+          <div class="area-row-body" @click="toggleAreaDone(area)">
+            <div class="area-row-name" :class="{ done: area.done }">{{ area.name }}</div>
+            <div class="area-row-meta" :class="{ done: area.done }">
+              {{ area.done ? '✓ Cleared' : 'Tap to mark done' }}
+            </div>
+          </div>
+
+          <!-- Delete -->
+          <button class="area-delete-btn" @click="promptDeleteArea(area)" aria-label="Delete area">🗑</button>
+        </div>
+      </div>
+
+      <div v-if="currentRoom.areas.length === 0" class="empty-state">
+        <div class="empty-state-icon">📂</div>
+        <div class="empty-state-title">No areas yet</div>
+        <div class="empty-state-body">Add cupboards, drawers, boxes — anywhere clutter hides!</div>
+      </div>
+
+      <button class="add-btn" @click="showAddArea = true">
+        <span style="font-size:20px">＋</span> Add Area / Box
+      </button>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════
+       STATS SCREEN
+  ════════════════════════ -->
+  <div v-else-if="screen === 'stats'" class="screen">
+    <div class="topbar">
+      <button class="topbar-back" @click="navigate('home')">‹</button>
+      <div class="topbar-title">Stats & Progress</div>
+    </div>
+
+    <div class="scroll-content">
+      <div class="streak-card">
+        <div>
+          <div style="font-size:13px;opacity:0.85;margin-bottom:4px;font-weight:600">🔥 Current streak</div>
+          <div class="streak-number">{{ state.streak.current }}</div>
+          <div style="font-size:13px;opacity:0.85;margin-top:4px">day{{ state.streak.current !== 1 ? 's' : '' }} in a row</div>
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:12px;opacity:0.8;margin-bottom:4px">Best</div>
+          <div style="font-family:'JetBrains Mono',monospace;font-size:32px;font-weight:600">{{ state.streak.best }}</div>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-card-label">Areas cleared</div>
+          <div class="stat-card-value">{{ totalDone }}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-label">Areas total</div>
+          <div class="stat-card-value">{{ totalAreas }}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-label">Rooms set up</div>
+          <div class="stat-card-value">{{ state.rooms.length }}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-label">Overall</div>
+          <div class="stat-card-value">{{ overallPercent }}%</div>
+        </div>
+      </div>
+
+      <button class="danger-btn" @click="confirmReset = true">Reset all data</button>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════
+       SHEETS
+  ════════════════════════ -->
+
+  <!-- Add Room -->
+  <transition name="fade">
+    <div class="overlay" v-if="showAddRoom" @click.self="showAddRoom = false">
+      <transition name="slide-up">
+        <div class="sheet" v-if="showAddRoom">
+          <div class="sheet-handle"></div>
+          <div class="sheet-title">Add a Room</div>
+          <div class="sheet-input-row">
+            <input class="sheet-input" type="text" placeholder="Room name…" v-model="newRoomName" @keyup.enter="addRoom" ref="roomInput" />
+            <button class="btn-primary" @click="addRoom" :disabled="!newRoomName.trim()">Add</button>
+          </div>
+          <div class="sheet-divider"></div>
+          <div class="sheet-section-label">Quick picks</div>
+          <div class="chip-row">
+            <button v-for="r in roomQuickPicks" :key="r.name" class="chip" @click="quickAddRoom(r)">{{ r.icon }} {{ r.name }}</button>
+          </div>
+        </div>
+      </transition>
+    </div>
+  </transition>
+
+  <!-- Add Area -->
+  <transition name="fade">
+    <div class="overlay" v-if="showAddArea" @click.self="showAddArea = false">
+      <transition name="slide-up">
+        <div class="sheet" v-if="showAddArea">
+          <div class="sheet-handle"></div>
+          <div class="sheet-title">Add an Area</div>
+          <div class="sheet-input-row">
+            <input class="sheet-input" type="text" placeholder="e.g. Medicine cupboard…" v-model="newAreaName" @keyup.enter="addArea" ref="areaInput" />
+            <button class="btn-primary" @click="addArea" :disabled="!newAreaName.trim()">Add</button>
+          </div>
+          <div class="sheet-divider"></div>
+          <div class="sheet-section-label">Quick picks</div>
+          <div class="chip-row">
+            <button v-for="a in areaQuickPicks" :key="a" class="chip" @click="quickAddArea(a)">{{ a }}</button>
+          </div>
+        </div>
+      </transition>
+    </div>
+  </transition>
+
+  <!-- Delete Room confirm -->
+  <transition name="fade">
+    <div class="overlay" v-if="confirmDeleteRoom" @click.self="confirmDeleteRoom = false">
+      <transition name="slide-up">
+        <div class="sheet" v-if="confirmDeleteRoom">
+          <div class="sheet-handle"></div>
+          <div class="sheet-title">Delete {{ currentRoom?.name }}?</div>
+          <p class="sheet-body">This will remove the room and all its areas. Can't be undone.</p>
+          <button class="sheet-danger-btn" @click="deleteRoom">Yes, delete room</button>
+          <button class="sheet-cancel-btn" @click="confirmDeleteRoom = false">Cancel</button>
+        </div>
+      </transition>
+    </div>
+  </transition>
+
+  <!-- Delete Area confirm -->
+  <transition name="fade">
+    <div class="overlay" v-if="confirmDeleteArea" @click.self="confirmDeleteArea = false">
+      <transition name="slide-up">
+        <div class="sheet" v-if="confirmDeleteArea">
+          <div class="sheet-handle"></div>
+          <div class="sheet-title">Delete "{{ areaToDelete?.name }}"?</div>
+          <p class="sheet-body">This will remove the area. Can't be undone.</p>
+          <button class="sheet-danger-btn" @click="deleteArea">Yes, delete area</button>
+          <button class="sheet-cancel-btn" @click="confirmDeleteArea = false">Cancel</button>
+        </div>
+      </transition>
+    </div>
+  </transition>
+
+  <!-- Reset confirm -->
+  <transition name="fade">
+    <div class="overlay" v-if="confirmReset" @click.self="confirmReset = false">
+      <transition name="slide-up">
+        <div class="sheet" v-if="confirmReset">
+          <div class="sheet-handle"></div>
+          <div class="sheet-title">Reset all data?</div>
+          <p class="sheet-body">This will delete all rooms, areas, and stats. There's no going back!</p>
+          <button class="sheet-danger-btn" @click="resetAll">Yes, reset everything</button>
+          <button class="sheet-cancel-btn" @click="confirmReset = false">Cancel</button>
+        </div>
+      </transition>
+    </div>
+  </transition>
+
+  <!-- Toasts -->
+  <div class="toast-container">
+    <div v-for="t in toasts" :key="t.id" class="toast" :class="{ out: t.leaving }">{{ t.message }}</div>
+  </div>
+
+</div>
+
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
