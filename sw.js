@@ -1,11 +1,11 @@
-const CACHE = 'clutter-busters-v1';
+const CACHE = 'clutter-busters-v2';
 const ASSETS = [
-  '/index.html',
-  '/css/app.css',
-  '/js/app.js',
-  '/manifest.json',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
+  'index.html',
+  'css/app.css',
+  'js/app.js',
+  'manifest.json',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
 ];
 
 self.addEventListener('install', e => {
